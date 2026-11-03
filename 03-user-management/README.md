@@ -1,42 +1,68 @@
 # User Management
 
-- Linux is a multi-user operating system, meaning multiple users can operate on a system simultaneously.
+- Linux is a multi-user operating system, meaning multiple users (or services) can operate on a system simultaneously.
+- User management is the process of controlling who can access the system, what they can do, and where they can do it.
 - User management in linux involves
-  - creating,
-  - modifying,
-  - and deleting user accounts and groups,
+  - Creating, modifying, securing, deleting user accounts and groups.
   - Controlling authentication and authorization.
+  - Managing user and group permissions.
 - Proper user management ensures security, controlled access, separation of user data and privileges.
+- In linux, every process and file owned by the user and every user belong to one or more groups.
 
-`whoami`: Prints the current user name.
+- `whoami`: Prints the current user name.
+- Each user is identified by a unique **User ID (UID)** and **Group ID (GID)** not just by their username. Use `id -u username` to check UID and use `id -g username` for GID.
 
-Each user is identified by a unique **User ID (UID)** and **Group ID (GID)** not just by thier username.
+## What is a Linux user?
+
+A Linux user is an identity that the OS uses to identify a person, process, or service.
 
 ## Types of Users
 
-1. **Root User**: The superuser with full control over the system. UID is always 0.
-2. **System Users**: Users created by the system for services and applications. UID ranges from 1 to 999.
-3. **Regular Users**: Users created by the administrator for daily tasks. UID starts from 1000 and above.
-4. **Process Users**: Users created for specific services or applications.
+1. **Root User**: Full system control. UID is always 0.
+2. **System Users**: Users created by the system for services and applications. UID ranges from 1 to 999. `/sbin/nologin` or `/sbin/false` basically it prevents anyone opening a terminal.
+3. **Regular Users**: Users created by the administrator for daily tasks. UID starts from 1000 and above. First user created during installation typically gets UID 1000. `/bin/bash`
 
-## Cheking the existing users
+### Why separate system users?
 
-- `ls -l /home`: prints all the users are in the home directory
-- `cat /etc/passwd`: prints all the users are in the system
-- `cat /etc/shadow` prints all the users are in the system with their encrypted password
+1. **Least Privilege**
+   - Each service runs as its own restricted user instead of root.
+   - If the service is compromised, the attacker only gets that user's privileges — not full root access.
+   - Example: If a web server (`www-data`) is hacked, the attacker cannot read `/etc/shadow` or install software.
 
-```bash
-<<'COMMENT'
+2. **Isolation**
+   - Each service has its own user, so its files and processes are separated from other services.
+   - One compromised/broken service cannot interfere with another's files or processes.
+   - Example: `postgres` data files can only be accessed by the `postgres` user, not by the web server user.
+
+3. **Auditability**
+   - System logs record which user each process/action belongs to.
+   - Easy to trace which service did what (`ps -u www-data`, `journalctl _UID=<uid>`).
+
+> Principle: Run services with the minimum privileges needed, never as root unless absolutely required.
+
+## Types of Identity Files
+
+1. `/etc/passwd`: Stores all user accounts information (username, uid, gid, home directory, login shell, etc.)
+2. `/etc/shadow`: stores hashed password and password aging information. (Only root user and in debian/ubuntu shadow group members can read it)
+3. `/etc/group`: stores group information (group name, gid, group members, etc.)
+
+## Checking the existing users
+
+- `ls -l /home`: prints all the users in the home directory.
+- `cat /etc/passwd`: prints all the users information.
+- `sudo cat /etc/shadow`: prints all the users with their hashed password.
+- `cat /etc/group`: prints all the groups information.
+- `id username`: prints the UID, GID and groups of the user.
+
+```
 root:x:0:0:root:/root:/bin/bash
 
-username:password-placeholder:user-id:group-id:user-info:home-directory:login-shell
+username:link-to-/etc/shadow:user-id:group-id:user-info:user-home-directory:login-shell
 This line defines the root user (UID 0), whose password is in /etc/shadow, belongs to group 0, has a home directory at /root, and uses Bash as the default shell.
 
 k-subramanyeshwara:x:1000:1000:K Subramanyeshwara:/home/k-subramanyeshwara:/bin/bash
 
 First linux user that is created during the installation of the system will have the user id as 1000 and group id as 1000.
-
-COMMENT
 ```
 
 ## Creating a user:
@@ -44,7 +70,7 @@ COMMENT
 ### Without a Home Directory
 
 ```bash
-# it adds user account not the system account
+# creates regular account
 useradd username
 ```
 
@@ -60,13 +86,13 @@ cat /etc/default/useradd
 - When you run `useradd username` without additional options, the system applies these default values automatically.
 - You can modify this file to change default behavior system-wide, rather than specifying options every time they create a user.
 
-### 5 Most Essential Options
+### 6 Most Essential Options
 
 - `-m` or `--create-home`: Creates the user's home directory. `useradd -m username`
 - `-s` or `--shell`: Specifies the user's login shell. `useradd -m -s /bin/bash username`
 - `-c` or `--comment`: Adds user's full name or description. `useradd -m -c "John Doe" username`
 - `-G` or `--groups`: Adds the user to supplementary groups. `useradd -m -G sudo,developers username`
-- `-p` or `--password`: Sets the user's password (use with caution). `useradd -m -p $(openssl passwd -1 "password") username`
+- `-p` or `--password`: Sets the user's password (use with caution). `useradd -m -p $(openssl passwd -6 "password") username`
 - `-u` or `--uid`: Assigns a specific user ID. `useradd -m -u 1001 username`
 
 ## Check Created User:
@@ -82,33 +108,33 @@ id username
 ## Add Password for the User
 
 - Passwords are stored in `/etc/shadow` file.
-- Passwords are stored in encrypted form.
-- Only root user can see the encrypted password.
+- Passwords are stored in hashed form.
+- Only root user can see the hashed password.
 
 ```bash
-passwd
+$ passwd
 ```
 
 - Sets or updates the current user’s password.
-- Asks for the current password and then the new password.
+- Asks for the current password and then the new password. If root running it then old password is not asked.
 
 ```bash
 passwd username
 ```
 
 - Sets or updates the user’s password.
-- Stores user passwords in encrypted (hashed) form.
+- Stores user passwords in hashed form.
 
 ![Add Password](image-5.png)
 
-## Check Encrypted Password
+## Check Hashed Password
 
-```
-# cat /etc/shadow
+```bash
+$ sudo cat /etc/shadow
 ```
 
-- You can see the encrypted password.
-- Even root users cannot decrypt or restore the original password — they can only reset it.
+- You can see the hashed password.
+- Even root users cannot restore the original password, they can only reset it.
 
 ## Delete a User
 
@@ -156,11 +182,31 @@ su - username
 
 - Switches to another user account.
 - The `-` (hyphen) loads that user’s full environment and home directory.
+- Asks for the **target user's password** (need to know their password or use sudo).
 
-> If the prompt shows only $ after switching users, it means the user’s shell environment isn’t initialized. The user is switched correctly, but .bashrc or PS1 is missing.
-> You can change the shell to bash in root user using `usermod -s /bin/bash username`
+## Bare `$` Prompt After Switching — Why It Happens
 
-![alt text](image-3.png)
+- If the prompt shows only `$` after switching users, the user was switched correctly, but their **shell environment isn't initialized**.
+- Most common cause: the user's login shell is `/bin/sh` (dash) instead of `/bin/bash` — plain `useradd username` on Debian/Ubuntu defaults to `/bin/sh`, and dash reads no `.bashrc` and sets no PS1.
+- Check the shell of a user:
+
+```bash
+getent passwd username | cut -d: -f7   # shows the login shell field
+echo $SHELL                             # shell currently running
+```
+
+- Fix it as root, then `exit` and `su - username` again (the running shell won't pick the change up automatically):
+
+```bash
+sudo usermod -s /bin/bash username
+```
+
+- Other causes: no home directory (`useradd` without `-m` → no `~/.bashrc` copied from `/etc/skel`) or a missing/overwritten `.bashrc`.
+- Tip: `su -` requires the target user's password. If you don't know it (e.g., a freshly created user), switch with sudo instead:
+
+```bash
+sudo -iu username
+```
 
 ## Difference between `useradd` vs `adduser`?
 
